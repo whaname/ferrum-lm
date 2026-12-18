@@ -26,14 +26,14 @@ fn sum_squares(x: &[f32]) -> f32 {
     let mut s1 = 0.0;
     let mut s2 = 0.0;
     let mut s3 = 0.0;
-    let mut chunks = x.chunks_exact(4);
-    for c in &mut chunks {
+    let (chunks, remainder) = x.as_chunks::<4>();
+    for c in chunks {
         s0 += c[0] * c[0];
         s1 += c[1] * c[1];
         s2 += c[2] * c[2];
         s3 += c[3] * c[3];
     }
-    for &v in chunks.remainder() {
+    for &v in remainder {
         s0 += v * v;
     }
     (s0 + s1) + (s2 + s3)
@@ -44,15 +44,15 @@ fn sum_squares(x: &[f32]) -> f32 {
 /// Dispatches to an AVX2+FMA kernel on x86_64 when available, otherwise a
 /// portable scalar kernel that the compiler can auto-vectorise.
 pub fn matmul(out: &mut [f32], x: &[f32], w: &[f32], rows: usize, cols: usize) {
-    assert!(out.len() >= rows);
-    debug_assert!(x.len() >= cols);
-    debug_assert!(w.len() >= rows * cols);
+    assert!(out.len() >= rows, "output buffer is too small");
+    assert!(x.len() >= cols, "input vector is too small");
+    assert!(w.len() >= rows * cols, "weight matrix is too small");
 
     #[cfg(target_arch = "x86_64")]
     {
         if is_x86_feature_detected!("avx2") && is_x86_feature_detected!("fma") {
             // SAFETY: the feature detection above guarantees AVX2 and FMA support,
-            // and the asserts/debug_asserts cover the slice bounds used below.
+            // and the asserts above cover every slice access in the kernel.
             unsafe { matmul_avx2(out, x, w, rows, cols) };
             return;
         }
@@ -68,15 +68,15 @@ fn matmul_scalar(out: &mut [f32], x: &[f32], w: &[f32], rows: usize, cols: usize
         let mut s1 = 0.0;
         let mut s2 = 0.0;
         let mut s3 = 0.0;
-        let mut x_chunks = x.chunks_exact(4);
-        let mut w_chunks = row.chunks_exact(4);
-        for (xc, wc) in x_chunks.by_ref().zip(w_chunks.by_ref()) {
+        let (x_chunks, x_remainder) = x.as_chunks::<4>();
+        let (w_chunks, w_remainder) = row.as_chunks::<4>();
+        for (xc, wc) in x_chunks.iter().zip(w_chunks) {
             s0 += xc[0] * wc[0];
             s1 += xc[1] * wc[1];
             s2 += xc[2] * wc[2];
             s3 += xc[3] * wc[3];
         }
-        for (&xv, &wv) in x_chunks.remainder().iter().zip(w_chunks.remainder()) {
+        for (&xv, &wv) in x_remainder.iter().zip(w_remainder) {
             s0 += xv * wv;
         }
         out[r] = (s0 + s1) + (s2 + s3);
@@ -202,15 +202,15 @@ fn dot_scalar(a: &[f32], b: &[f32]) -> f32 {
     let mut s1 = 0.0;
     let mut s2 = 0.0;
     let mut s3 = 0.0;
-    let mut a_chunks = a[..n].chunks_exact(4);
-    let mut b_chunks = b[..n].chunks_exact(4);
-    for (ac, bc) in a_chunks.by_ref().zip(b_chunks.by_ref()) {
+    let (a_chunks, a_remainder) = a[..n].as_chunks::<4>();
+    let (b_chunks, b_remainder) = b[..n].as_chunks::<4>();
+    for (ac, bc) in a_chunks.iter().zip(b_chunks) {
         s0 += ac[0] * bc[0];
         s1 += ac[1] * bc[1];
         s2 += ac[2] * bc[2];
         s3 += ac[3] * bc[3];
     }
-    for (&av, &bv) in a_chunks.remainder().iter().zip(b_chunks.remainder()) {
+    for (&av, &bv) in a_remainder.iter().zip(b_remainder) {
         s0 += av * bv;
     }
     (s0 + s1) + (s2 + s3)

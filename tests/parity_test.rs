@@ -28,6 +28,7 @@ fn naive_matmul(out: &mut [f32], x: &[f32], w: &[f32], rows: usize, cols: usize)
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn naive_gqa_attention(
     out: &mut [f32],
     q: &[f32],
@@ -47,22 +48,22 @@ fn naive_gqa_attention(
         let q_head = &q[h * head_dim..(h + 1) * head_dim];
         let kv_h = h / kv_mul;
         let mut scores = vec![0.0; pos + 1];
-        for t in 0..=pos {
+        for (t, score) in scores.iter_mut().enumerate() {
             let k_offset = t * kv_dim + kv_h * head_dim;
             let k_head = &key_cache[k_offset..k_offset + head_dim];
             let mut dot = 0.0;
             for d in 0..head_dim {
                 dot += q_head[d] * k_head[d];
             }
-            scores[t] = dot * scale;
+            *score = dot * scale;
         }
         softmax(&mut scores);
         let out_head = &mut out[h * head_dim..(h + 1) * head_dim];
-        for t in 0..=pos {
+        for (t, &weight) in scores.iter().enumerate() {
             let v_offset = t * kv_dim + kv_h * head_dim;
             let v_head = &val_cache[v_offset..v_offset + head_dim];
             for d in 0..head_dim {
-                out_head[d] += scores[t] * v_head[d];
+                out_head[d] += weight * v_head[d];
             }
         }
     }
