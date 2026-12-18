@@ -8,3 +8,6 @@ __pycache__/
 # generated model artifacts (recreated via scripts/export_test.py)
 model.bin
 vocab.txt
+
+# runtime autotuning cache (recreated by the GPU backend)
+.nanochat-tune

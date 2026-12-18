@@ -21,6 +21,50 @@ pub struct Config {
     pub max_seq_len: usize,
 }
 
+impl Config {
+    /// Checks that the dimensions describe a valid single-head-group transformer.
+    ///
+    /// Returns a short explanation on the first inconsistency found. The engine
+    /// functions assume these invariants; calling this at startup turns a confusing
+    /// out-of-bounds panic into a readable error.
+    pub fn validate(&self) -> Result<(), String> {
+        let fields = [
+            ("vocab_size", self.vocab_size),
+            ("dim", self.dim),
+            ("hidden_dim", self.hidden_dim),
+            ("n_layers", self.n_layers),
+            ("n_heads", self.n_heads),
+            ("n_kv_heads", self.n_kv_heads),
+            ("head_dim", self.head_dim),
+            ("max_seq_len", self.max_seq_len),
+        ];
+        for (name, value) in fields {
+            if value == 0 {
+                return Err(format!("{name} must be greater than zero"));
+            }
+        }
+        if self.dim != self.n_heads * self.head_dim {
+            return Err(format!(
+                "dim ({}) must equal n_heads * head_dim ({} * {})",
+                self.dim, self.n_heads, self.head_dim
+            ));
+        }
+        if !self.n_heads.is_multiple_of(self.n_kv_heads) {
+            return Err(format!(
+                "n_heads ({}) must be divisible by n_kv_heads ({})",
+                self.n_heads, self.n_kv_heads
+            ));
+        }
+        if !self.head_dim.is_multiple_of(2) {
+            return Err(format!(
+                "head_dim ({}) must be even for split-half RoPE",
+                self.head_dim
+            ));
+        }
+        Ok(())
+    }
+}
+
 /// All model parameters, stored as flat row-major `f32` vectors.
 pub struct Weights {
     /// Token embedding table: `[vocab_size * dim]`.
