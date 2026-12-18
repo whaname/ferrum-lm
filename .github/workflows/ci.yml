@@ -31,3 +31,33 @@ jobs:
 
       - name: Smoke-test the benchmark
         run: cargo run --release --example bench
+
+  gpu:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Install Mesa Vulkan software driver
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mesa-vulkan-drivers libvulkan1
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run clippy with gpu feature
+        run: cargo clippy --all-targets --features gpu -- -D warnings
+
+      - name: Run GPU parity tests (llvmpipe/lavapipe)
+        run: cargo test --release --features gpu
+
+      - name: Smoke-test the GPU benchmark
+        run: |
+          cargo run --release --features gpu --example bench -- \
+            --gpu --tune off --tune-cache none --steps 8 --rounds 1

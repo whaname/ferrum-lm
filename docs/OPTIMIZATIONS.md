@@ -1,18 +1,22 @@
 # Decode-loop optimizations
 
-This fork keeps the original goal of the project: a small, readable, dependency-free
-implementation of the nanochat architecture. The changes here are concentrated in the
-token-by-token decode path, where a few obvious costs dominated the profile.
+This fork keeps the original goal of the project: a small, readable implementation of
+the nanochat architecture whose default build is still dependency-free. The changes here
+are concentrated in the token-by-token decode path, where a few obvious costs dominated
+the profile.
 
 The short version:
 
-- the matrix-vector multiply is now SIMD-accelerated on x86_64;
+- the default CPU matrix-vector multiply is SIMD-accelerated on x86_64, using only `std`;
 - the forward pass can reuse its scratch buffers instead of allocating every token;
 - attention no longer allocates a score vector for every head;
 - RoPE no longer recomputes the same sine and cosine values for every head;
+- the optional `gpu` feature (off by default) runs the same math on GPU compute shaders
+  through `wgpu`, with runtime kernel autotuning;
 - the existing public API still works.
 
-The rest of this document explains what changed and why.
+The rest of this document explains what changed and why. GPU details have their own
+document in [BACKENDS.md](BACKENDS.md).
 
 ## Where the time goes
 
@@ -104,7 +108,7 @@ directly. The out-of-place `rms_norm` function is still there for callers that n
 - The SIMD path is selected at runtime, so a binary built on one x86_64 machine still
   runs on another without AVX2/FMA.
 
-## Deliberately out of scope
+## Deliberately out of scope (CPU pass)
 
 - **Multithreading.** Spawning threads for every small matrix-vector multiply would cost
   more than it saves. A persistent worker pool would be the right way to do it, and that
@@ -113,3 +117,45 @@ directly. The out-of-place `rms_norm` function is still there for callers that n
   weight format and the numerical behaviour. It deserves its own design and tests.
 - **Batched prefill.** The engine still processes one token at a time. A tiled GEMM for
   prompt prefill is a separate optimisation with a different access pattern.
+
+## 6. Optional GPU backend and runtime autotuning (0.2.0)
+
+The default build still has zero dependencies. Enabling the `gpu` Cargo feature adds
+`wgpu`, `pollster`, and `bytemuck`, and switches the decode loop onto a second
+implementation of the `InferenceBackend` trait. The design choices are deliberately
+modest:
+
+- **One WGSL shader set for every GPU.** `wgpu` lowers the shaders to Vulkan, Metal,
+  DirectX 12, OpenGL/GLES, and WebGPU. The backend keeps the KV cache, activations, and
+  packed weights resident in GPU buffers and records a single compute pass per token.
+- **Explicit buffers instead of bindless tricks.** Every operation has a fixed bind group
+  of four slots: a dynamic-offset uniform block, two read-only storage buffers, and one
+  read-write storage buffer. Unused slots bind a dummy buffer. This avoids read/write
+  aliasing validation and works on the widest range of adapters, including software ones.
+- **Two matvec load widths.** The scalar kernel is always compiled; the `vec4` kernel is
+  compiled and eligible only when `dim`, `hidden_dim`, and `head_dim` are multiples of
+  four. Both are compiled at workgroup sizes 64, 128, and 256.
+- **Autotune per matrix shape.** On a given adapter, the fastest workgroup size and load
+  width can differ between a `512x512` projection and a `1024x512` LM head. `GpuBackend`
+  benchmarks the six candidates once per unique shape (`Off`, `Auto`, or `Cached`) and can
+  store the winner in a plain-text `.nanochat-tune` cache keyed by adapter identity.
+- **CPU fallback stays the default for `auto`.** `open(DeviceChoice::Auto, ...)` and the
+  CLI only pick a hardware GPU automatically; software rasterisers are skipped in auto
+  mode. If no hardware adapter is present the CPU backend runs, preserving the original
+  experience on GPU-less machines.
+
+### What it does and does not buy you
+
+On the 0.2.0 development laptop (Intel Core i5-7200U with Intel HD Graphics 620, Mesa
+Vulkan), the synthetic 70 MiB benchmark is **slower on the GPU** (~16–21 ms/token versus
+~6.6–7.1 ms/token on the CPU). The workload is small and memory-bound, the integrated GPU
+shares memory bandwidth with the CPU, and greedy decoding performs a synchronous logits
+readback after every token. Autotuning also adds roughly 0.7 s to the first startup when
+the cache is cold or `Auto` mode is used.
+
+That result is expected for this setup and is reported honestly in
+[BENCHMARKS.md](BENCHMARKS.md). The GPU backend is useful infrastructure for larger models,
+discrete GPUs, and future GPU work (fused kernels, batched prefill, async readback), not
+a claimed speedup on every machine. Correctness is held to the same bar as the CPU path:
+`tests/gpu_parity.rs` compares generated token sequences exactly against `CpuBackend` for
+vec4 shapes, scalar-only shapes, forced-scalar mode, and both tuning modes.
