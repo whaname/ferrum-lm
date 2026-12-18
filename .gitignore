@@ -10,4 +10,4 @@ model.bin
 vocab.txt
 
 # runtime autotuning cache (recreated by the GPU backend)
-.nanochat-tune
+.ferrum-tune

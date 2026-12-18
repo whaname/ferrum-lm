@@ -1,5 +1,5 @@
-use nanochat_rs::engine::{KVCache, Scratch, forward_token, forward_token_with_scratch};
-use nanochat_rs::model::{Config, Weights};
+use ferrum_lm::engine::{KVCache, Scratch, forward_token, forward_token_with_scratch};
+use ferrum_lm::model::{Config, Weights};
 use std::time::Instant;
 
 fn pseudo_random_weights(n: usize, seed: u64) -> Vec<f32> {
@@ -178,9 +178,7 @@ fn run_gpu_bench(
     args: &BenchArgs,
     expected_tokens: &[usize],
 ) -> Result<(), String> {
-    use nanochat_rs::backend::{
-        AutotuneMode, GpuBackend, GpuOptions, GraphicsApi, InferenceBackend,
-    };
+    use ferrum_lm::backend::{AutotuneMode, GpuBackend, GpuOptions, GraphicsApi, InferenceBackend};
     use std::path::PathBuf;
 
     let options = GpuOptions {
@@ -205,7 +203,7 @@ fn run_gpu_bench(
         cache_path: match args.cache_path.as_deref() {
             Some(value) if value.eq_ignore_ascii_case("none") => None,
             Some(value) => Some(PathBuf::from(value)),
-            None => Some(PathBuf::from(".nanochat-tune")),
+            None => Some(PathBuf::from(".ferrum-tune")),
         },
         ..GpuOptions::default()
     };

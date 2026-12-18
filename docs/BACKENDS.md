@@ -1,6 +1,6 @@
 # Backends and GPU autotuning
 
-`nanochat_rs` 0.2.0 keeps its default build dependency-free: with no Cargo features the
+`ferrum-lm` (library crate `ferrum_lm`) 0.2.0 keeps its default build dependency-free: with no Cargo features the
 crate is the original `std`-only CPU engine. The optional `gpu` feature adds a second
 implementation of the same decode-step interface, backed by [`wgpu`](https://wgpu.rs/).
 `wgpu` translates one set of WGSL compute shaders to Vulkan, Metal, DirectX 12,
@@ -22,7 +22,7 @@ cargo run --release --features gpu -- --device gpu
 
 ## Public API
 
-Everything is re-exported from `nanochat_rs::backend`:
+Everything is re-exported from `ferrum_lm::backend`:
 
 | Item | Purpose |
 | :--- | :--- |
@@ -61,8 +61,8 @@ software adapters are allowed (`allow_software: true`) and are ranked after hard
 adapters, which is useful for CI and parity testing.
 
 ```rust
-use nanochat_rs::backend::{open, DeviceChoice, InferenceBackend};
-use nanochat_rs::model::{Config, Weights};
+use ferrum_lm::backend::{open, DeviceChoice, InferenceBackend};
+use ferrum_lm::model::{Config, Weights};
 
 fn run(cfg: &Config, weights: &Weights) -> Result<(), Box<dyn std::error::Error>> {
     let mut backend = open(DeviceChoice::Auto, cfg, weights)?;
@@ -209,18 +209,18 @@ wins. Ties keep the earlier candidate (scalar first).
 Microbenchmark noise is real. On the Intel HD 620 development laptop, repeated runs have
 selected either `vec4` or `scalar` for a given shape depending on thermal state and
 driver scheduling, and the throughput difference is small for tiny matrices. The cache
-stores whichever kernel won that session; delete `.nanochat-tune` (or pass
+stores whichever kernel won that session; delete `.ferrum-tune` (or pass
 `--tune auto`) to re-measure. Do not treat cached results as portable across machines,
 adapters, or major driver updates.
 
 ### Cache format and failure handling
 
-The default cache path is `.nanochat-tune` in the current working directory (ignored by
+The default cache path is `.ferrum-tune` in the current working directory (ignored by
 git). `--tune-cache <path>` / `GpuOptions::cache_path` overrides it; `none` or `None`
 disables disk I/O. The file is plain tab-separated text with a header comment:
 
 ```text
-# nanochat-rs autotune cache v1 (generated; safe to delete)
+# ferrum-lm autotune cache v1 (generated; safe to delete)
 # adapter	rows	cols	kernel	workgroup
 wgpu/Vulkan|Intel(R) HD Graphics 620 (KBL GT2)|8086:5916|hardware	256	512	vec4	64
 ```
@@ -243,7 +243,7 @@ CPU-only; GPU flags produce a clear error explaining how to rebuild with
 --device <auto|cpu|gpu|vulkan|metal|dx12|gl|webgpu>   default: auto
 --adapter <name>       case-insensitive adapter name substring
 --tune <off|auto|cached>                              default: cached
---tune-cache <path>    default: .nanochat-tune (`none` disables)
+--tune-cache <path>    default: .ferrum-tune (`none` disables)
 --no-tune-cache        same as --tune-cache none
 --no-software          ignore llvmpipe/lavapipe/SwiftShader/WARP adapters
 --force-scalar         use scalar matvec even for vec4-compatible shapes
@@ -252,8 +252,8 @@ CPU-only; GPU flags produce a clear error explaining how to rebuild with
 --verbose              print backend and autotune details to stderr
 ```
 
-Environment variables `NANOCHAT_DEVICE`, `NANOCHAT_ADAPTER`, `NANOCHAT_TUNE`,
-`NANOCHAT_TUNE_CACHE`, and `NANOCHAT_NO_SOFTWARE` provide defaults that flags override.
+Environment variables `FERRUM_DEVICE`, `FERRUM_ADAPTER`, `FERRUM_TUNE`,
+`FERRUM_TUNE_CACHE`, and `FERRUM_NO_SOFTWARE` provide defaults that flags override.
 `auto` uses a GPU only if a hardware adapter is found (or an explicit `--adapter` is
 given); otherwise it prints a note in verbose mode and uses the CPU backend. Default
 stdout remains `Generated text: ...`.

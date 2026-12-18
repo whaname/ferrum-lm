@@ -1,11 +1,11 @@
 [package]
-name = "nanochat_rs"
+name = "ferrum-lm"
 version = "0.2.0"
 edition = "2024"
 rust-version = "1.88"
 description = "Backend-agnostic inference engine for Karpathy's nanochat architecture: zero-dependency CPU core, optional WebGPU backend, and runtime autotuning"
 license = "MIT"
-repository = "https://github.com/whaname/nanochat-rs"
+repository = "https://github.com/whaname/ferrum-lm"
 
 [features]
 default = []

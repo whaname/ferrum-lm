@@ -1,9 +1,9 @@
-use nanochat_rs::engine::{
+use ferrum_lm::engine::{
     KVCache, Scratch, forward_token, forward_token_with_scratch, gqa_attention,
     gqa_attention_with_scores,
 };
-use nanochat_rs::math::{apply_rope, matmul, qk_norm, rms_norm, rms_norm_in_place, softmax};
-use nanochat_rs::model::{Config, Weights};
+use ferrum_lm::math::{apply_rope, matmul, qk_norm, rms_norm, rms_norm_in_place, softmax};
+use ferrum_lm::model::{Config, Weights};
 
 fn pseudo_random(len: usize, seed: u64) -> Vec<f32> {
     let mut state = seed;

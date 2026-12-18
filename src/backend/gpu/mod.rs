@@ -124,7 +124,7 @@ pub struct GpuOptions {
     /// Kernel selection strategy. Defaults to [`AutotuneMode::Cached`].
     pub autotune: AutotuneMode,
     /// Where to read/write cached kernel choices. `None` disables disk I/O; the default
-    /// is `.nanochat-tune` in the current working directory.
+    /// is `.ferrum-tune` in the current working directory.
     pub cache_path: Option<PathBuf>,
     /// Number of timed trials per candidate kernel during benchmarking (minimum 1).
     pub tune_trials: usize,
@@ -142,7 +142,7 @@ impl Default for GpuOptions {
             adapter_name: None,
             allow_software: true,
             autotune: AutotuneMode::Cached,
-            cache_path: Some(PathBuf::from(".nanochat-tune")),
+            cache_path: Some(PathBuf::from(".ferrum-tune")),
             tune_trials: 3,
             tune_iterations: 0,
             force_scalar: false,
@@ -708,7 +708,7 @@ fn submit_repeated(
     iterations: usize,
 ) -> Result<(), BackendError> {
     let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-        label: Some("nanochat tune encoder"),
+        label: Some("ferrum-lm tune encoder"),
     });
     {
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor::default());
@@ -855,34 +855,34 @@ fn init_resources(
 
     let storage_usage = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST;
     let weights_buf = device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("nanochat weights"),
+        label: Some("ferrum-lm weights"),
         size: (packed.len() * std::mem::size_of::<f32>()) as u64,
         usage: storage_usage,
         mapped_at_creation: false,
     });
     queue.write_buffer(&weights_buf, 0, bytemuck::cast_slice(&packed));
 
-    let x_buf = storage_buffer(device, "nanochat x", dim, storage_usage);
-    let xb_buf = storage_buffer(device, "nanochat xb", dim, storage_usage);
-    let q_buf = storage_buffer(device, "nanochat q", dim, storage_usage);
-    let att_buf = storage_buffer(device, "nanochat attention output", dim, storage_usage);
-    let hidden_buf = storage_buffer(device, "nanochat mlp hidden", hidden_dim, storage_usage);
+    let x_buf = storage_buffer(device, "ferrum-lm x", dim, storage_usage);
+    let xb_buf = storage_buffer(device, "ferrum-lm xb", dim, storage_usage);
+    let q_buf = storage_buffer(device, "ferrum-lm q", dim, storage_usage);
+    let att_buf = storage_buffer(device, "ferrum-lm attention output", dim, storage_usage);
+    let hidden_buf = storage_buffer(device, "ferrum-lm mlp hidden", hidden_dim, storage_usage);
     let logits_buf = storage_buffer(
         device,
-        "nanochat logits",
+        "ferrum-lm logits",
         vocab,
         wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST,
     );
     let scores_buf = storage_buffer(
         device,
-        "nanochat scores",
+        "ferrum-lm scores",
         n_heads * max_seq_len,
         storage_usage,
     );
-    let kv_buf = storage_buffer(device, "nanochat kv cache", keys_total * 2, storage_usage);
-    let dummy_buf = storage_buffer(device, "nanochat dummy", 1, wgpu::BufferUsages::STORAGE);
+    let kv_buf = storage_buffer(device, "ferrum-lm kv cache", keys_total * 2, storage_usage);
+    let dummy_buf = storage_buffer(device, "ferrum-lm dummy", 1, wgpu::BufferUsages::STORAGE);
     let staging_buf = device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("nanochat logits staging"),
+        label: Some("ferrum-lm logits staging"),
         size: (vocab * std::mem::size_of::<f32>()) as u64,
         usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
@@ -903,7 +903,7 @@ fn init_resources(
         )));
     }
     let uniforms_buf = device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("nanochat uniforms"),
+        label: Some("ferrum-lm uniforms"),
         size: uniform_bytes as u64,
         usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
@@ -912,7 +912,7 @@ fn init_resources(
 
     let uniform_size = NonZeroU64::new(std::mem::size_of::<Params>() as u64);
     let bind_group_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-        label: Some("nanochat bind group layout"),
+        label: Some("ferrum-lm bind group layout"),
         entries: &[
             wgpu::BindGroupLayoutEntry {
                 binding: 0,
@@ -957,7 +957,7 @@ fn init_resources(
         ],
     });
     let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-        label: Some("nanochat pipeline layout"),
+        label: Some("ferrum-lm pipeline layout"),
         bind_group_layouts: &[Some(&bind_group_layout)],
         immediate_size: 0,
     });
@@ -1008,33 +1008,33 @@ fn init_resources(
     };
 
     let bind_groups = BindGroups {
-        embed: make_bind_group("nanochat embed", &weights_buf, &dummy_buf, &x_buf),
-        copy_xb_to_x: make_bind_group("nanochat copy xb->x", &xb_buf, &dummy_buf, &x_buf),
-        norm_x: make_bind_group("nanochat norm x->xb", &x_buf, &dummy_buf, &xb_buf),
-        q: make_bind_group("nanochat q", &xb_buf, &weights_buf, &q_buf),
-        kv: make_bind_group("nanochat kv", &xb_buf, &weights_buf, &kv_buf),
-        o: make_bind_group("nanochat o", &att_buf, &weights_buf, &xb_buf),
-        up: make_bind_group("nanochat up", &xb_buf, &weights_buf, &hidden_buf),
-        down: make_bind_group("nanochat down", &hidden_buf, &weights_buf, &xb_buf),
-        logits: make_bind_group("nanochat logits", &xb_buf, &weights_buf, &logits_buf),
-        add_x: make_bind_group("nanochat residual", &xb_buf, &dummy_buf, &x_buf),
-        rope_q: make_bind_group("nanochat rope q", &dummy_buf, &dummy_buf, &q_buf),
-        rope_kv: make_bind_group("nanochat rope kv", &dummy_buf, &dummy_buf, &kv_buf),
-        attn_scores: make_bind_group("nanochat attention scores", &q_buf, &kv_buf, &scores_buf),
+        embed: make_bind_group("ferrum-lm embed", &weights_buf, &dummy_buf, &x_buf),
+        copy_xb_to_x: make_bind_group("ferrum-lm copy xb->x", &xb_buf, &dummy_buf, &x_buf),
+        norm_x: make_bind_group("ferrum-lm norm x->xb", &x_buf, &dummy_buf, &xb_buf),
+        q: make_bind_group("ferrum-lm q", &xb_buf, &weights_buf, &q_buf),
+        kv: make_bind_group("ferrum-lm kv", &xb_buf, &weights_buf, &kv_buf),
+        o: make_bind_group("ferrum-lm o", &att_buf, &weights_buf, &xb_buf),
+        up: make_bind_group("ferrum-lm up", &xb_buf, &weights_buf, &hidden_buf),
+        down: make_bind_group("ferrum-lm down", &hidden_buf, &weights_buf, &xb_buf),
+        logits: make_bind_group("ferrum-lm logits", &xb_buf, &weights_buf, &logits_buf),
+        add_x: make_bind_group("ferrum-lm residual", &xb_buf, &dummy_buf, &x_buf),
+        rope_q: make_bind_group("ferrum-lm rope q", &dummy_buf, &dummy_buf, &q_buf),
+        rope_kv: make_bind_group("ferrum-lm rope kv", &dummy_buf, &dummy_buf, &kv_buf),
+        attn_scores: make_bind_group("ferrum-lm attention scores", &q_buf, &kv_buf, &scores_buf),
         scores_inplace: make_bind_group(
-            "nanochat attention softmax",
+            "ferrum-lm attention softmax",
             &dummy_buf,
             &dummy_buf,
             &scores_buf,
         ),
-        attn_pv: make_bind_group("nanochat attention values", &scores_buf, &kv_buf, &att_buf),
-        relu2: make_bind_group("nanochat relu2", &dummy_buf, &dummy_buf, &hidden_buf),
-        softcap: make_bind_group("nanochat softcap", &dummy_buf, &dummy_buf, &logits_buf),
+        attn_pv: make_bind_group("ferrum-lm attention values", &scores_buf, &kv_buf, &att_buf),
+        relu2: make_bind_group("ferrum-lm relu2", &dummy_buf, &dummy_buf, &hidden_buf),
+        softcap: make_bind_group("ferrum-lm softcap", &dummy_buf, &dummy_buf, &logits_buf),
     };
 
     let mut scalar = BTreeMap::new();
     for workgroup in autotune::WORKGROUP_SIZES {
-        let label = format!("nanochat matvec scalar wg{workgroup}");
+        let label = format!("ferrum-lm matvec scalar wg{workgroup}");
         let source = template_shader(MATVEC_SCALAR_WGSL, workgroup);
         let pipeline = compile_single_pipeline(device, &pipeline_layout, &label, source, "main")?;
         scalar.insert(workgroup, pipeline);
@@ -1043,7 +1043,7 @@ fn init_resources(
     let mut vec4_map = BTreeMap::new();
     if vec4_allowed {
         for workgroup in autotune::WORKGROUP_SIZES {
-            let label = format!("nanochat matvec vec4 wg{workgroup}");
+            let label = format!("ferrum-lm matvec vec4 wg{workgroup}");
             let source = template_shader(MATVEC_VEC4_WGSL, workgroup);
             let pipeline =
                 compile_single_pipeline(device, &pipeline_layout, &label, source, "main")?;
@@ -1057,79 +1057,79 @@ fn init_resources(
     };
 
     let ops_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some("nanochat ops"),
+        label: Some("ferrum-lm ops"),
         source: wgpu::ShaderSource::Wgsl(OPS_WGSL.into()),
     });
-    check_shader(&ops_module, "nanochat ops")?;
+    check_shader(&ops_module, "ferrum-lm ops")?;
     let ops = OpsPipelines {
         embed: create_pipeline(
             device,
             &pipeline_layout,
             &ops_module,
-            "nanochat embed",
+            "ferrum-lm embed",
             "embed",
         ),
         rms_norm: create_pipeline(
             device,
             &pipeline_layout,
             &ops_module,
-            "nanochat rms_norm",
+            "ferrum-lm rms_norm",
             "rms_norm",
         ),
         add_residual: create_pipeline(
             device,
             &pipeline_layout,
             &ops_module,
-            "nanochat add_residual",
+            "ferrum-lm add_residual",
             "add_residual",
         ),
         relu2: create_pipeline(
             device,
             &pipeline_layout,
             &ops_module,
-            "nanochat relu2",
+            "ferrum-lm relu2",
             "relu2",
         ),
         softcap: create_pipeline(
             device,
             &pipeline_layout,
             &ops_module,
-            "nanochat softcap",
+            "ferrum-lm softcap",
             "softcap",
         ),
         rope: create_pipeline(
             device,
             &pipeline_layout,
             &ops_module,
-            "nanochat rope",
+            "ferrum-lm rope",
             "rope",
         ),
         qk_norm: create_pipeline(
             device,
             &pipeline_layout,
             &ops_module,
-            "nanochat qk_norm",
+            "ferrum-lm qk_norm",
             "qk_norm",
         ),
         attn_scores: create_pipeline(
             device,
             &pipeline_layout,
             &ops_module,
-            "nanochat attn_scores",
+            "ferrum-lm attn_scores",
             "attn_scores",
         ),
         attn_softmax: create_pipeline(
             device,
             &pipeline_layout,
             &ops_module,
-            "nanochat attn_softmax",
+            "ferrum-lm attn_softmax",
             "attn_softmax",
         ),
         attn_pv: create_pipeline(
             device,
             &pipeline_layout,
             &ops_module,
-            "nanochat attn_pv",
+            "ferrum-lm attn_pv",
             "attn_pv",
         ),
     };
@@ -1138,14 +1138,14 @@ fn init_resources(
     // Autotuning scratch buffers and bind group.
     let tune_in_len = dim.max(hidden_dim);
     let tune_out_len = dim.max(hidden_dim).max(kv_dim).max(vocab);
-    let tune_in_buf = storage_buffer(device, "nanochat tune input", tune_in_len, storage_usage);
-    let tune_out_buf = storage_buffer(device, "nanochat tune output", tune_out_len, storage_usage);
+    let tune_in_buf = storage_buffer(device, "ferrum-lm tune input", tune_in_len, storage_usage);
+    let tune_out_buf = storage_buffer(device, "ferrum-lm tune output", tune_out_len, storage_usage);
     let tune_input: Vec<f32> = (0..tune_in_len)
         .map(|i| ((i * 37 % 101) as f32 / 101.0) - 0.5)
         .collect();
     queue.write_buffer(&tune_in_buf, 0, bytemuck::cast_slice(&tune_input));
     let tune_bind_group =
-        make_bind_group("nanochat tune", &tune_in_buf, &weights_buf, &tune_out_buf);
+        make_bind_group("ferrum-lm tune", &tune_in_buf, &weights_buf, &tune_out_buf);
 
     let shapes = unique_shapes(cfg);
     let cache_key = adapter_cache_key(info, adapter_info, is_software);
@@ -1270,7 +1270,7 @@ impl GpuBackend {
         let limits = selected.adapter.limits();
         let (device, queue) =
             pollster::block_on(selected.adapter.request_device(&wgpu::DeviceDescriptor {
-                label: Some("nanochat-rs"),
+                label: Some("ferrum-lm"),
                 required_features: wgpu::Features::empty(),
                 required_limits: limits.clone(),
                 ..Default::default()
@@ -1670,11 +1670,11 @@ impl InferenceBackend for GpuBackend {
         let mut encoder = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("nanochat decode step"),
+                label: Some("ferrum-lm decode step"),
             });
         {
             let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
-                label: Some("nanochat decode ops"),
+                label: Some("ferrum-lm decode ops"),
                 ..Default::default()
             });
             self.encode_step(&mut pass, token, pos)?;

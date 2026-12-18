@@ -1,11 +1,11 @@
 #[cfg(feature = "gpu")]
-use nanochat_rs::backend::{AutotuneMode, BackendError, GpuBackend, GpuOptions, GraphicsApi};
-use nanochat_rs::backend::{CpuBackend, InferenceBackend};
-use nanochat_rs::model::{Config, Weights, load_vocab};
+use ferrum_lm::backend::{AutotuneMode, BackendError, GpuBackend, GpuOptions, GraphicsApi};
+use ferrum_lm::backend::{CpuBackend, InferenceBackend};
+use ferrum_lm::model::{Config, Weights, load_vocab};
 use std::env;
 
 const HELP: &str = "\
-Usage: nanochat_rs [OPTIONS]
+Usage: ferrum-lm [OPTIONS]
 
 Runs the bundled tiny check model (model.bin + vocab.txt) and prints one
 greedy continuation. With the optional `gpu` feature (cargo build --features gpu)
@@ -17,7 +17,7 @@ Options:
   --adapter <name>       Case-insensitive substring of the GPU adapter name
   --tune <off|auto|cached>
                          GPU kernel autotuning mode (default: cached)
-  --tune-cache <path>    Autotune cache file (default: .nanochat-tune; `none` disables)
+  --tune-cache <path>    Autotune cache file (default: .ferrum-tune; `none` disables)
   --no-tune-cache        Shorthand for --tune-cache none
   --no-software          Ignore software GPU adapters such as llvmpipe
   --force-scalar         Use the scalar-load GPU matvec kernel (debugging/parity)
@@ -26,8 +26,8 @@ Options:
   --verbose              Print backend and autotuning details to stderr
   -h, --help             Show this help
 
-Environment variables (overridden by flags): NANOCHAT_DEVICE, NANOCHAT_ADAPTER,
-NANOCHAT_TUNE, NANOCHAT_TUNE_CACHE, NANOCHAT_NO_SOFTWARE.
+Environment variables (overridden by flags): FERRUM_DEVICE, FERRUM_ADAPTER,
+FERRUM_TUNE, FERRUM_TUNE_CACHE, FERRUM_NO_SOFTWARE.
 ";
 
 enum DeviceKind {
@@ -55,14 +55,14 @@ impl Default for Cli {
         Self {
             device_kind: DeviceKind::Auto,
             api: "auto".to_string(),
-            adapter: env_nonempty("NANOCHAT_ADAPTER"),
-            tune: env_nonempty("NANOCHAT_TUNE").unwrap_or_else(|| "cached".to_string()),
-            cache_path: match env_nonempty("NANOCHAT_TUNE_CACHE") {
+            adapter: env_nonempty("FERRUM_ADAPTER"),
+            tune: env_nonempty("FERRUM_TUNE").unwrap_or_else(|| "cached".to_string()),
+            cache_path: match env_nonempty("FERRUM_TUNE_CACHE") {
                 Some(value) if value.eq_ignore_ascii_case("none") => None,
                 Some(value) => Some(value),
-                None => Some(".nanochat-tune".to_string()),
+                None => Some(".ferrum-tune".to_string()),
             },
-            allow_software: !env_truthy("NANOCHAT_NO_SOFTWARE"),
+            allow_software: !env_truthy("FERRUM_NO_SOFTWARE"),
             force_scalar: false,
             steps: 8,
             list_adapters: false,
@@ -129,7 +129,7 @@ fn env_truthy(name: &str) -> bool {
 
 fn parse_cli() -> Result<Option<Cli>, String> {
     let mut cli = Cli::default();
-    if let Ok(device) = env::var("NANOCHAT_DEVICE")
+    if let Ok(device) = env::var("FERRUM_DEVICE")
         && !device.is_empty()
     {
         cli.set_device(&device)?;
@@ -271,7 +271,7 @@ fn run() -> Result<(), String> {
     if cli.list_adapters {
         #[cfg(feature = "gpu")]
         {
-            let adapters = nanochat_rs::backend::list_adapters();
+            let adapters = ferrum_lm::backend::list_adapters();
             if adapters.is_empty() {
                 println!("no GPU adapters visible to wgpu");
             } else {

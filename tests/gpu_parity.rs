@@ -1,9 +1,9 @@
 #![cfg(feature = "gpu")]
 
-use nanochat_rs::backend::{
+use ferrum_lm::backend::{
     AutotuneMode, BackendError, CpuBackend, GpuBackend, GpuOptions, InferenceBackend, list_adapters,
 };
-use nanochat_rs::model::{Config, Weights};
+use ferrum_lm::model::{Config, Weights};
 use std::sync::Mutex;
 
 // Serialise the GPU tests: CI may only have a software adapter and parallel devices
@@ -219,7 +219,7 @@ fn gpu_autotune_cached_roundtrip_matches_cpu() {
     let cfg = tiny_cfg();
     let weights = identity_weights(&cfg);
     let cache_path = std::env::temp_dir().join(format!(
-        "nanochat-rs-tune-{}-{}.cache",
+        "ferrum-lm-tune-{}-{}.cache",
         std::process::id(),
         std::thread::current().name().unwrap_or("test")
     ));

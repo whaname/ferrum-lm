@@ -1,4 +1,4 @@
-//! Backend abstraction for the nanochat inference engine.
+//! Backend abstraction for the ferrum-lm inference engine.
 //!
 //! The original crate is a portable, dependency-free CPU implementation. This module
 //! adds a small runtime abstraction so the same decode loop can run on the CPU or on a

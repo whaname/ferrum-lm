@@ -32,7 +32,7 @@ GPU checks with `mesa-vulkan-drivers` installed on Ubuntu; if you change a shade
 sure the parity tests still pass on at least one dedicated or software adapter and note
 which adapter you used in the pull request.
 
-The autotune cache (`.nanochat-tune`) is machine- and adapter-specific. Do not commit it
+The autotune cache (`.ferrum-tune`) is machine- and adapter-specific. Do not commit it
 or use it as benchmark evidence; delete it or pass `--tune auto` to re-measure. If you
 change adapter discovery or cache format, update `docs/BACKENDS.md` and the cache
 round-trip test.

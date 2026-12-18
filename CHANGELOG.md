@@ -6,10 +6,13 @@ versioning once it starts publishing releases.
 
 ## [0.2.0] - 2026-12-18
 
-This is the first standalone 0.2.0 release of this fork of
-[claveren/nanochat-rs](https://github.com/claveren/nanochat-rs). The default build remains
-the original `std`-only, zero-dependency CPU engine; the `gpu` Cargo feature is optional
-and off by default.
+This is the first standalone 0.2.0 release of `ferrum-lm`, a fork of
+[claveren/nanochat-rs](https://github.com/claveren/nanochat-rs) previously developed
+under the fork name `nanochat-rs`. The project, crate, binary, CLI, environment variable
+prefix (`FERRUM_*`), and autotune cache (`.ferrum-tune`) were renamed to `ferrum-lm`
+(library crate `ferrum_lm`); upstream nanochat architecture and attribution are
+unchanged. The default build remains the original `std`-only, zero-dependency CPU
+engine; the `gpu` Cargo feature is optional and off by default.
 
 ### Added
 
@@ -25,7 +28,7 @@ and off by default.
 - Runtime matvec autotuning (`AutotuneMode::{Off, Auto, Cached}`): benchmarks `scalar` and
   `vec4` kernels at workgroup sizes 64/128/256 per `(rows, cols)` shape, selects the
   fastest, reports choices through `TuneReport`/`TuneEntry`, and can persist per-adapter
-  results in a plain-text `.nanochat-tune` cache (best-effort I/O; `none` disables it).
+  results in a plain-text `.ferrum-tune` cache (best-effort I/O; `none` disables it).
 - `list_adapters()` / `AdapterSummary` for diagnosing adapter discovery across backends.
 - `Config::validate()` and backend-side configuration validation, including the even
   `head_dim` requirement for split-half RoPE and weight/KV size checks against adapter
@@ -40,8 +43,8 @@ and off by default.
 - CLI options in `src/main.rs`: `--device auto|cpu|gpu|vulkan|metal|dx12|gl|webgpu`,
   `--adapter`, `--tune`, `--tune-cache`, `--no-tune-cache`, `--no-software`,
   `--force-scalar`, `--list-adapters`, `--verbose`, and `--steps`, plus
-  `NANOCHAT_DEVICE`, `NANOCHAT_ADAPTER`, `NANOCHAT_TUNE`, `NANOCHAT_TUNE_CACHE`, and
-  `NANOCHAT_NO_SOFTWARE` environment defaults. Explicit GPU requests in a CPU-only build
+  `FERRUM_DEVICE`, `FERRUM_ADAPTER`, `FERRUM_TUNE`, `FERRUM_TUNE_CACHE`, and
+  `FERRUM_NO_SOFTWARE` environment defaults. Explicit GPU requests in a CPU-only build
   return a clear error.
 - `docs/BACKENDS.md` documenting the GPU architecture, adapter selection, autotuning,
   cache format, tested vs untested platforms, and honest benchmark interpretation.

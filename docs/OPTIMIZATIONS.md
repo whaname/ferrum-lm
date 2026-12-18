@@ -138,7 +138,7 @@ modest:
 - **Autotune per matrix shape.** On a given adapter, the fastest workgroup size and load
   width can differ between a `512x512` projection and a `1024x512` LM head. `GpuBackend`
   benchmarks the six candidates once per unique shape (`Off`, `Auto`, or `Cached`) and can
-  store the winner in a plain-text `.nanochat-tune` cache keyed by adapter identity.
+  store the winner in a plain-text `.ferrum-tune` cache keyed by adapter identity.
 - **CPU fallback stays the default for `auto`.** `open(DeviceChoice::Auto, ...)` and the
   CLI only pick a hardware GPU automatically; software rasterisers are skipped in auto
   mode. If no hardware adapter is present the CPU backend runs, preserving the original

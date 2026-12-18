@@ -265,7 +265,7 @@ pub(crate) fn save_cache(path: &Path, key: &str, entries: &BTreeMap<(usize, usiz
     }
 
     let mut out = String::from(
-        "# nanochat-rs autotune cache v1 (generated; safe to delete)\n\
+        "# ferrum-lm autotune cache v1 (generated; safe to delete)\n\
          # adapter\trows\tcols\tkernel\tworkgroup\n",
     );
     for ((entry_key, rows, cols), (kernel, workgroup)) in merged {

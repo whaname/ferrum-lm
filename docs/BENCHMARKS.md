@@ -108,7 +108,7 @@ reference sequence. Timing excludes the CPU benchmark itself.
 Hardware: Intel Core i5-7200U (AVX2+FMA), Intel HD Graphics 620 (Kaby Lake GT2) with
 Mesa 25.0.7 Vulkan and OpenGL/GLES, llvmpipe LLVM 19.1.7 software Vulkan. Build: release.
 Commands used 32 steps and 2 rounds (llvmpipe used 4 steps because it is very slow), with
-the existing `.nanochat-tune` path or an explicit temporary cache.
+the existing `.ferrum-tune` path or an explicit temporary cache.
 
 | Backend / autotune mode | Init + upload + tune | Time per token | Notes |
 | :--- | ---: | ---: | :--- |

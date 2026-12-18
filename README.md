@@ -1,13 +1,15 @@
-# nanochat.rs
+# ferrum-lm
 
 A small Rust inference engine for [Andrej Karpathy's nanochat](https://github.com/karpathy/nanochat/) Transformer architecture. Its default build is a readable, zero-dependency (`std`-only) CPU reference implementation; an optional `gpu` feature adds a portable cross-vendor GPU backend built on [`wgpu`](https://wgpu.rs/) with runtime kernel autotuning.
 
-> **Fork note (0.2.0):** this repository is a standalone fork of
-> [claveren/nanochat-rs](https://github.com/claveren/nanochat-rs) (MIT), maintained as the
-> `nanochat_rs` crate with its own versioning, CLI, documentation, and optional GPU
-> backend. The upstream CPU engine and its public function signatures are preserved; the
-> default build still has zero external dependencies. See [CHANGELOG.md](CHANGELOG.md),
-> [docs/OPTIMIZATIONS.md](docs/OPTIMIZATIONS.md), and [docs/BACKENDS.md](docs/BACKENDS.md).
+> **Fork note (0.2.0):** `ferrum-lm` is a standalone fork of
+> [claveren/nanochat-rs](https://github.com/claveren/nanochat-rs) (MIT), renamed from the
+> earlier fork name `nanochat-rs`. The crate is published as `ferrum-lm` (library name
+> `ferrum_lm`) with its own versioning, CLI, documentation, environment variables, and
+> optional GPU backend. The upstream CPU engine and its public function signatures are
+> preserved; the default build still has zero external dependencies. See
+> [CHANGELOG.md](CHANGELOG.md), [docs/OPTIMIZATIONS.md](docs/OPTIMIZATIONS.md), and
+> [docs/BACKENDS.md](docs/BACKENDS.md).
 
 ---
 
@@ -41,7 +43,7 @@ The forward pass implements the exact architectural specifications of `nanochat`
 * **One shader set, multiple APIs:** `wgpu` lowers the WGSL compute shaders to Vulkan, Metal, DirectX 12, and OpenGL/GLES; native synchronous decode is supported in this release, while browser WebGPU would need an async readback API.
 * **Persistent GPU state:** packed weights, activations, attention scores, and the KV cache stay in GPU memory; one command buffer is recorded per decode token.
 * **Runtime adapter discovery:** `--list-adapters` reports adapters and their API; `--device`, `--adapter`, and `--no-software` select one. `auto` uses a hardware GPU when found and falls back to the CPU otherwise.
-* **Runtime kernel autotuning:** scalar and `vec4` matvec kernels at workgroup sizes 64/128/256 are benchmarked per matrix shape. Modes are `off`, `auto`, and `cached` (default); cached choices live in a best-effort `.nanochat-tune` file keyed by adapter.
+* **Runtime kernel autotuning:** scalar and `vec4` matvec kernels at workgroup sizes 64/128/256 are benchmarked per matrix shape. Modes are `off`, `auto`, and `cached` (default); cached choices live in a best-effort `.ferrum-tune` file keyed by adapter.
 * **Same numerical contract:** GPU parity tests compare generated token IDs exactly with the CPU backend for vec4, scalar-only, forced-scalar, and autotuned configurations.
 
 ### Benchmark
@@ -78,7 +80,7 @@ On the same laptop (Intel HD Graphics 620, Mesa Vulkan 25.0.7), GPU decode was *
 ## File Structure
 
 ```text
-nanochat_rs/
+ferrum-lm/
 ├── .github/workflows/ci.yml # Default CPU checks + GPU (Mesa lavapipe) job
 ├── Cargo.toml               # Optional gpu feature; default build has zero dependencies
 ├── CHANGELOG.md
@@ -172,7 +174,7 @@ With the `gpu` feature, the CLI accepts:
 --device <auto|cpu|gpu|vulkan|metal|dx12|gl|webgpu>   default: auto
 --adapter <name>       case-insensitive adapter name substring
 --tune <off|auto|cached>                              default: cached
---tune-cache <path>    default: .nanochat-tune (`none` disables)
+--tune-cache <path>    default: .ferrum-tune (`none` disables)
 --no-tune-cache        shorthand for --tune-cache none
 --no-software          ignore llvmpipe/lavapipe/SwiftShader/WARP adapters
 --force-scalar         use scalar matvec even for vec4-compatible shapes
@@ -181,14 +183,14 @@ With the `gpu` feature, the CLI accepts:
 --verbose              print backend and autotune details to stderr
 ```
 
-Environment variables `NANOCHAT_DEVICE`, `NANOCHAT_ADAPTER`, `NANOCHAT_TUNE`, `NANOCHAT_TUNE_CACHE`, and `NANOCHAT_NO_SOFTWARE` supply defaults; flags override them. `auto` uses a hardware GPU automatically when the feature is enabled, otherwise falls back to the CPU. Explicit GPU requests in a build without `--features gpu` return a clear error telling you to rebuild. Default stdout remains `Generated text: ...`.
+Environment variables `FERRUM_DEVICE`, `FERRUM_ADAPTER`, `FERRUM_TUNE`, `FERRUM_TUNE_CACHE`, and `FERRUM_NO_SOFTWARE` supply defaults; flags override them. `auto` uses a hardware GPU automatically when the feature is enabled, otherwise falls back to the CPU. Explicit GPU requests in a build without `--features gpu` return a clear error telling you to rebuild. Default stdout remains `Generated text: ...`.
 
-### Library API (`nanochat_rs`)
+### Library API (`ferrum_lm`)
 Because the simple core inference components are exposed via `src/lib.rs`, the engine can also be embedded directly into other Rust applications:
 
 ```rust
-use nanochat_rs::engine::{forward_token_with_scratch, KVCache, Scratch};
-use nanochat_rs::model::{load_vocab, Config, Weights};
+use ferrum_lm::engine::{forward_token_with_scratch, KVCache, Scratch};
+use ferrum_lm::model::{load_vocab, Config, Weights};
 
 fn main() {
     let cfg = Config {
@@ -221,8 +223,8 @@ fn main() {
 The backend abstraction gives the same decode loop a runtime device choice:
 
 ```rust
-use nanochat_rs::backend::{open, DeviceChoice, InferenceBackend};
-use nanochat_rs::model::{Config, Weights};
+use ferrum_lm::backend::{open, DeviceChoice, InferenceBackend};
+use ferrum_lm::model::{Config, Weights};
 
 fn decode(cfg: &Config, weights: &Weights) -> Result<(), Box<dyn std::error::Error>> {
     let mut backend = open(DeviceChoice::Auto, cfg, weights)?;
