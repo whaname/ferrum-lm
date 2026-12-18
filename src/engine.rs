@@ -1,12 +1,16 @@
 use crate::math::{apply_rope, dot, matmul, qk_norm, rms_norm, rms_norm_in_place, softmax};
 use crate::model::{Config, Weights};
 
+/// Pre-allocated key/value cache shared by all layers and decode steps.
 pub struct KVCache {
-    pub keys: Vec<f32>, // [n_layers * max_seq_len * kv_dim]
-    pub vals: Vec<f32>, // [n_layers * max_seq_len * kv_dim]
+    /// Keys: `[n_layers * max_seq_len * kv_dim]`.
+    pub keys: Vec<f32>,
+    /// Values: `[n_layers * max_seq_len * kv_dim]`.
+    pub vals: Vec<f32>,
 }
 
 impl KVCache {
+    /// Allocates a zeroed cache sized for `cfg.max_seq_len` positions.
     pub fn new(cfg: &Config) -> Self {
         let kv_dim = cfg.n_kv_heads * cfg.head_dim;
         let total = cfg.n_layers * cfg.max_seq_len * kv_dim;
@@ -32,6 +36,7 @@ pub struct Scratch {
 }
 
 impl Scratch {
+    /// Allocates the buffers needed by one decode step.
     pub fn new(cfg: &Config) -> Self {
         Self {
             x: vec![0.0; cfg.dim],
@@ -46,6 +51,7 @@ impl Scratch {
 }
 
 /// zero-copy Grouped-Query Attention reading directly from flat KV cache slices
+#[allow(clippy::too_many_arguments)]
 pub fn gqa_attention(
     out: &mut [f32],
     q: &[f32],

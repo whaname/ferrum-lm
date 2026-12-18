@@ -4,6 +4,10 @@ A minimal, zero-dependency Rust inference engine for [Andrej Karpathy's nanochat
 
 Built from scratch using only the Rust standard library (`std` only, no external crates or tensor frameworks), this repository serves as a readable, academic reference implementation for low-level LLM inference, manual tensor stride indexing and cache-friendly memory layouts.
 
+> **Fork note:** this repository follows the upstream layout. The changes here are focused
+> on the CPU decode loop; see [docs/OPTIMIZATIONS.md](docs/OPTIMIZATIONS.md) for the
+> reasoning and [CHANGELOG.md](CHANGELOG.md) for the list of changes.
+
 ---
 
 ## Architectural Overview
@@ -33,26 +37,39 @@ This fork keeps the zero-dependency, `std`-only design while removing the main C
 
 ### Benchmark
 
-`cargo run --release --example bench` runs the same deterministic synthetic workload before/after the optimization: `dim=512`, `hidden_dim=2048`, `n_layers=6`, `n_heads=8`, `n_kv_heads=4`, `head_dim=64`, `vocab_size=1024`, 32-token greedy decode.
+`cargo run --release --example bench` runs a deterministic synthetic workload: `dim=512`, `hidden_dim=2048`, `n_layers=6`, `n_heads=8`, `n_kv_heads=4`, `head_dim=64`, `vocab_size=1024`, 32-token greedy decode.
 
-Measured single-threaded on an Intel Core i5-7200U (AVX2+FMA):
+Measured single-threaded on an Intel Core i5-7200U (AVX2+FMA). In the cleanest runs:
 
 | Version | Time per token |
 | :--- | ---: |
 | Original scalar kernel | ~28.3 ms |
 | Optimized | ~6.1 ms |
 
-That is roughly **4.6× faster** with identical generated tokens. The workload streams ~71 MB of `f32` weights per token, so it is primarily memory-bandwidth bound; the SIMD kernel is what closes the gap between scalar compute and available bandwidth.
+That is roughly **4.6× faster** with identical generated tokens; warm/thermal-throttled reruns landed around 3.4–4×. The workload streams about 70 MiB of `f32` weights per token, so it is primarily memory-bandwidth bound; the SIMD kernel closes the gap between scalar compute and available bandwidth. The benchmark is intentionally synthetic and machine-specific — see [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for the methodology and caveats.
+
+## Documentation
+
+- [Optimization notes](docs/OPTIMIZATIONS.md) — what changed in the decode loop and why.
+- [Benchmark methodology](docs/BENCHMARKS.md) — workload, hardware, and how to reproduce it.
+- [Contributing](CONTRIBUTING.md) — build, test, benchmark, and review expectations.
+- [Changelog](CHANGELOG.md) — notable changes in this fork.
 
 ---
 
-## File Structure 
+## File Structure
 
 ```text
 nanochat_rs/
+├── .github/workflows/ci.yml # Format, clippy, test, and benchmark smoke test
 ├── Cargo.toml               # Rust package manifest (zero external dependencies)
+├── CHANGELOG.md
+├── CONTRIBUTING.md
 ├── LICENSE
 ├── README.md
+├── docs/
+│   ├── BENCHMARKS.md        # Benchmark workload, results, and caveats
+│   └── OPTIMIZATIONS.md     # Decode-loop optimization notes
 ├── examples/
 │   └── bench.rs             # Deterministic synthetic benchmark for decode speed
 ├── scripts/
@@ -72,7 +89,7 @@ nanochat_rs/
 ## Quick Start
 
 ### 1. Prerequisites
-* **Rust toolchain** (`rustc` and `cargo`) — install via [rustup.rs](https://rustup.rs)
+* **Rust 1.88 or newer** (`rustc` and `cargo`) — install via [rustup.rs](https://rustup.rs)
 * **Python 3** with `torch` and `numpy` (required only to train and export weights)
 
 ### 2. Export Reference Weights & Vocabulary
