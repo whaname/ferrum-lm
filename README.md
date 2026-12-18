@@ -21,6 +21,31 @@ The forward pass implements the exact architectural specifications of `nanochat`
 
 ---
 
+## Performance Optimizations
+
+This fork keeps the zero-dependency, `std`-only design while removing the main CPU bottlenecks in the decode loop:
+
+* **SIMD matvec kernel:** `matmul` dispatches at runtime to an AVX2+FMA kernel on x86_64 (processing four output rows at a time to reuse loaded input vectors), with a portable scalar fallback for other targets.
+* **Reusable scratch buffers:** `Scratch` + `forward_token_with_scratch` reuse all activation, logit, and attention-score buffers across decode steps instead of allocating per token/head. The original `forward_token` API remains available.
+* **Faster RoPE:** rotation frequencies and `sin_cos` are computed once per feature pair and shared across heads, rather than recomputed for every head.
+* **In-place RMSNorm and GQA score reuse:** embedding normalization writes in place, and `gqa_attention_with_scores` reuses a single score buffer across heads and layers.
+* **No API breakage:** existing public functions (`rms_norm`, `matmul`, `softmax`, `apply_rope`, `qk_norm`, `gqa_attention`, `forward_token`) keep their original signatures.
+
+### Benchmark
+
+`cargo run --release --example bench` runs the same deterministic synthetic workload before/after the optimization: `dim=512`, `hidden_dim=2048`, `n_layers=6`, `n_heads=8`, `n_kv_heads=4`, `head_dim=64`, `vocab_size=1024`, 32-token greedy decode.
+
+Measured single-threaded on an Intel Core i5-7200U (AVX2+FMA):
+
+| Version | Time per token |
+| :--- | ---: |
+| Original scalar kernel | ~28.3 ms |
+| Optimized | ~6.1 ms |
+
+That is roughly **4.6× faster** with identical generated tokens. The workload streams ~71 MB of `f32` weights per token, so it is primarily memory-bandwidth bound; the SIMD kernel is what closes the gap between scalar compute and available bandwidth.
+
+---
+
 ## File Structure 
 
 ```text
@@ -28,13 +53,15 @@ nanochat_rs/
 ├── Cargo.toml               # Rust package manifest (zero external dependencies)
 ├── LICENSE
 ├── README.md
+├── examples/
+│   └── bench.rs             # Deterministic synthetic benchmark for decode speed
 ├── scripts/
 │   └── export_test.py       # PyTorch reference trainer and binary weight exporter
 ├── src/
 │   ├── lib.rs               # Library root exporting core modules
 │   ├── math.rs              # rms_norm, matmul, softmax, apply_rope, qk_norm
 │   ├── model.rs             # Config, Weights, and little-endian binary deserialisation
-│   ├── engine.rs            # KVCache, zero-copy GQA, and autoregressive forward pass
+│   ├── engine.rs            # KVCache, Scratch, zero-copy GQA, and autoregressive forward pass
 │   └── main.rs              # CLI entrypoint for text generation
 └── tests/
     └── parity_test.rs       # Numerical verification tests for core tensor primitives
@@ -90,7 +117,7 @@ cargo run --release
 Because the simple core inference components are exposed via `src/lib.rs`, the engine can also be embedded directly into other Rust applications:
 
 ```rust
-use nanochat_rs::engine::{forward_token, KVCache};
+use nanochat_rs::engine::{forward_token_with_scratch, KVCache, Scratch};
 use nanochat_rs::model::{load_vocab, Config, Weights};
 
 fn main() {
@@ -108,10 +135,13 @@ fn main() {
     let vocab = load_vocab("vocab.txt");
     let weights = Weights::load("model.bin", &cfg);
     let mut cache = KVCache::new(&cfg);
+    let mut scratch = Scratch::new(&cfg);
 
     let mut token = 13; // starting token ID
     for pos in 0..8 {
-        token = forward_token(token, pos, &cfg, &weights, &mut cache);
+        token = forward_token_with_scratch(
+            token, pos, &cfg, &weights, &mut cache, &mut scratch,
+        );
         print!("{} ", vocab[token]);
     }
 }
@@ -131,17 +161,22 @@ Running the same prompt (`"the"`) for 8 autoregressive decoding steps produces i
 | **Rust (`cargo run --release`)** | `the quick brown fox jumps over the lazy dog` |
 
 ### 2. Unit & Integration Test Suite
-Core tensor operations (`rms_norm`, `matmul`, `softmax`, split-half `apply_rope` and zero-copy `gqa_attention`) are verified against analytical reference values via `cargo test`:
+Core tensor operations (`rms_norm`, `matmul`, `softmax`, split-half `apply_rope`, `qk_norm`, and zero-copy `gqa_attention`) are verified against analytical/naive references via `cargo test`, including varied non-multiple-of-vector-width shapes, reusable GQA score buffers, and scratch-buffer forward-pass parity:
 
 ```text
-running 5 tests
+running 10 tests
+test test_apply_rope_matches_per_head_reference ... ok
+test test_forward_token_scratch_matches_stateless_wrapper ... ok
+test test_gqa_attention_matches_reference_and_reuses_scores ... ok
 test test_gqa_single_token_attention ... ok
+test test_matmul_matches_naive_for_varied_shapes ... ok
 test test_matmul_strides ... ok
+test test_qk_norm_matches_rms_norm ... ok
 test test_rms_norm_unit_scale ... ok
 test test_rope_pos_zero_identity ... ok
 test test_softmax_sums_to_one ... ok
 
-test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
 ```
 
 ---
@@ -167,7 +202,7 @@ Any `nanochat` checkpoint exported in this tensor order can be executed directly
 
 To prioritise clarity, zero external dependencies and direct visibility into tensor memory layouts, this implementation makes several deliberate simplifications:
 
-* **Single-Threaded CPU Execution:** Matrix-vector multiplications (`matmul`) run sequentially on a single CPU thread using naive nested loops without SIMD intrinsics, multithreading (`rayon`) or GPU kernel acceleration.
+* **Single-Threaded CPU Execution:** Matrix-vector multiplications run sequentially on a single CPU thread. The hot path uses an AVX2+FMA kernel on x86_64 with a portable scalar fallback, but there is no multithreading or GPU kernel acceleration yet.
 * **No Embedded BPE Tokenizer:** Inference relies on a pre-tokenized, line-delimited `vocab.txt` lookup rather than a native Byte Pair Encoding (BPE) tokenizer (such as `tiktoken` or `rustbpe`) to encode arbitrary raw strings at runtime.
 * **Greedy Decoding & Full-Precision (`f32`) Weights:** Token selection is restricted to deterministic greedy argmax sampling (no temperature, top-$k$ or top-$p$ sampling), and all weights are stored in uncompressed 32-bit floating-point format without quantisation (`int8`/`int4`).
 
@@ -179,7 +214,7 @@ To prioritise clarity, zero external dependencies and direct visibility into ten
 Several natural extensions build directly on this minimal baseline while preserving its emphasis on explicit memory control:
 
 * **Post-Training Weight Quantisation (`int8` / `int4`):** Extending the binary serialisation format and `matmul` kernel to support symmetric row-wise `i8` quantisation with `f32` scaling factors, enabling empirical evaluation of memory footprint reduction (~75%) against numerical drift and token parity.
-* **Zero-Dependency Multi-Threading (`std::thread::scope`):** Partitioning output rows in `matmul` and attention heads in `gqa_attention` across worker threads using Rust's standard library scoped threads to measure CPU scaling without external crates.
+* **Zero-Dependency Multi-Threading (`std::thread::scope`):** Partitioning output rows in `matmul` and attention heads in `gqa_attention` across a persistent worker pool using only the standard library, to measure CPU scaling on top of the existing SIMD kernel without external crates.
 * **Batched Matrix-Matrix Prefill (GEMM):** Processing multi-token prompt sequences simultaneously via tiled matrix-matrix multiplication rather than sequential token-by-token decoding.
 
 ---
